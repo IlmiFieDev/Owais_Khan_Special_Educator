@@ -5,8 +5,6 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Button from "@/components/ui/Button";
 import StarRating from "@/components/forms/StarRating";
-import PremiumSelect from "@/components/ui/PremiumSelect";
-import { SITE_CONTENT } from "@/lib/content";
 import { feedbackSchema, type FeedbackInput } from "@/lib/validations";
 
 export default function FeedbackForm() {
@@ -26,7 +24,6 @@ export default function FeedbackForm() {
     resolver: zodResolver(feedbackSchema),
     defaultValues: {
       name: "",
-      relationship: "",
       rating: undefined,
       publication_consent: false,
       website: "",
@@ -99,28 +96,6 @@ export default function FeedbackForm() {
           {...register("name")}
         />
         {errors.name && <p id="feedback-name-error" className="field-error">{errors.name.message}</p>}
-      </div>
-
-      <div>
-        <label className="label" htmlFor="feedback-relationship">
-          Relationship to the educator
-        </label>
-        <Controller
-          name="relationship"
-          control={control}
-          render={({ field }) => (
-            <PremiumSelect
-              id="feedback-relationship"
-              value={field.value}
-              onChange={field.onChange}
-              placeholder="Select your relationship"
-              invalid={Boolean(errors.relationship)}
-              describedBy={errors.relationship ? "feedback-relationship-error" : undefined}
-              options={SITE_CONTENT.feedback.relationships.map((item) => ({ value: item, label: item }))}
-            />
-          )}
-        />
-        {errors.relationship && <p id="feedback-relationship-error" className="field-error">{errors.relationship.message}</p>}
       </div>
 
       <div>

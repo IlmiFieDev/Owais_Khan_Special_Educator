@@ -39,7 +39,7 @@ create table if not exists public.enquiries (
 create table if not exists public.feedback (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  relationship text not null,
+  relationship text,
   rating smallint not null,
   message text not null,
   city text,

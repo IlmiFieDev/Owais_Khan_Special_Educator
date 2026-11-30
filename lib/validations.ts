@@ -82,27 +82,12 @@ export const enquirySchema = z
 
 export type EnquiryInput = z.infer<typeof enquirySchema>;
 
-const relationshipMap: Record<string, string> = {
-  "Parent / Guardian": "parent",
-  Teacher: "teacher",
-  Therapist: "therapist",
-  Institution: "institution",
-  Other: "other",
-};
-
 export const feedbackSchema = z.object({
   name: z
     .string()
     .trim()
     .min(2, "Please enter your full name (at least 2 characters).")
     .max(60, "Name is too long (max 60 characters)."),
-  relationship: z
-    .string()
-    .min(1, "Please select your relationship to the educator.")
-    .refine(
-      (value) => (SITE_CONTENT.feedback.relationships as readonly string[]).includes(value),
-      "Please select a valid relationship."
-    ),
   rating: z
     .number({
       required_error: "Please select an overall experience rating.",
@@ -122,7 +107,3 @@ export const feedbackSchema = z.object({
 });
 
 export type FeedbackInput = z.infer<typeof feedbackSchema>;
-
-export function mapRelationship(label: string): string {
-  return relationshipMap[label] ?? "other";
-}

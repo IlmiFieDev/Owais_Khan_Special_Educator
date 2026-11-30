@@ -653,13 +653,6 @@ export const SITE_CONTENT = {
       "Your feedback helps me reflect, improve and continue providing meaningful educational support.",
     image: "/portfolio/feedback.webp",
     imageAlt: "Decorative feedback visual — illustrative",
-    relationships: [
-      "Parent / Guardian",
-      "Teacher",
-      "Therapist",
-      "Institution",
-      "Other",
-    ],
   },
 
   privacy: {

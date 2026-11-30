@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { feedbackSchema, mapRelationship } from "@/lib/validations";
+import { feedbackSchema } from "@/lib/validations";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
 import { verifyTurnstile } from "@/lib/turnstile";
 
@@ -57,7 +57,6 @@ export async function POST(request: Request) {
     const displayName = data.name.trim();
     const payload = {
       name: displayName,
-      relationship: mapRelationship(data.relationship),
       rating: data.rating,
       message: data.message,
       consent_to_display: Boolean(data.publication_consent),
@@ -71,7 +70,6 @@ export async function POST(request: Request) {
     if (error) {
       const { error: legacyError } = await admin.from("feedback").insert({
         name: displayName,
-        relationship: mapRelationship(data.relationship),
         rating: data.rating,
         message: data.message,
         consent_to_display: Boolean(data.publication_consent),
