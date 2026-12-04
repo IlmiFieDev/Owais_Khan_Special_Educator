@@ -331,10 +331,11 @@ input[type="checkbox"]:focus-visible {
 /* Homepage feedback showcase carousel */
 .feedback-showcase-track {
   scroll-snap-type: x mandatory;
+  scroll-padding-inline: 0;
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
-  touch-action: pan-x pan-y;
+  touch-action: pan-x;
   max-width: 100%;
 }
 
@@ -348,8 +349,8 @@ input[type="checkbox"]:focus-visible {
 
 .feedback-showcase-slide {
   scroll-snap-align: start;
-  scroll-snap-stop: normal;
-  width: min(86%, 22rem);
+  scroll-snap-stop: always;
+  width: min(84%, 21.5rem);
 }
 
 .feedback-showcase-slide--single {

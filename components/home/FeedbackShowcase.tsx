@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
@@ -18,8 +17,8 @@ import type { PublicFeedbackItem } from "@/lib/publicFeedback";
 export type { PublicFeedbackItem };
 
 const PREVIEW_LENGTH = 150;
-const AUTO_SCROLL_PX_PER_FRAME = 0.35;
-const RESUME_DELAY_MS = 4200;
+const AUTO_ADVANCE_MS = 4500;
+const RESUME_DELAY_MS = 6000;
 
 function previewText(message: string): string {
   const normalized = message.replace(/\s+/g, " ").trim();
@@ -254,13 +253,9 @@ function SkeletonCard() {
 }
 
 interface FeedbackShowcaseProps {
-  /** Server-fetched items so the section works on direct visits and refresh. */
   initialItems?: PublicFeedbackItem[];
-  /** When false, hides the Share Your Experience CTA (use on /feedback). */
   showShareCta?: boolean;
-  /** Extra classes for the outer section. */
   className?: string;
-  /** Heading element id for accessibility. */
   headingId?: string;
 }
 
@@ -272,18 +267,24 @@ export default function FeedbackShowcase({
 }: FeedbackShowcaseProps) {
   const motionOff = useMotionDisabled();
   const titleId = useId();
+  const sectionRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const scrollDirectionRef = useRef<1 | -1>(1);
+  const autoTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const activeIndexRef = useRef(0);
   const hasServerItems = Array.isArray(initialItems);
   const [items, setItems] = useState<PublicFeedbackItem[] | null>(
     hasServerItems ? initialItems : null
   );
   const [selected, setSelected] = useState<PublicFeedbackItem | null>(null);
-  const [autoPlay, setAutoPlay] = useState(true);
-  const [paused, setPaused] = useState(false);
+  const [autoPlayEnabled, setAutoPlayEnabled] = useState(true);
+  const [interactionPaused, setInteractionPaused] = useState(false);
+  const [inView, setInView] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
 
   useEffect(() => {
     if (hasServerItems) {
@@ -321,96 +322,156 @@ export default function FeedbackShowcase({
     };
   }, [hasServerItems, initialItems]);
 
-  const clearResumeTimer = () => {
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setInView(Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.2));
+      },
+      { threshold: [0, 0.2, 0.4, 0.6] }
+    );
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [items]);
+
+  const clearResumeTimer = useCallback(() => {
     if (resumeTimerRef.current) {
       clearTimeout(resumeTimerRef.current);
       resumeTimerRef.current = null;
     }
-  };
+  }, []);
 
   const pauseTemporarily = useCallback(() => {
-    setPaused(true);
+    setInteractionPaused(true);
     clearResumeTimer();
     resumeTimerRef.current = setTimeout(() => {
-      setPaused(false);
+      setInteractionPaused(false);
     }, RESUME_DELAY_MS);
-  }, []);
+  }, [clearResumeTimer]);
+
+  const scrollToIndex = useCallback(
+    (index: number, behavior: ScrollBehavior = "smooth") => {
+      const track = trackRef.current;
+      if (!track || !items?.length) return;
+      const slides = track.querySelectorAll<HTMLElement>(".feedback-showcase-slide");
+      const slide = slides[index];
+      if (!slide) return;
+
+      const trackRect = track.getBoundingClientRect();
+      const slideRect = slide.getBoundingClientRect();
+      const nextLeft = track.scrollLeft + (slideRect.left - trackRect.left);
+      track.scrollTo({
+        left: Math.max(0, nextLeft),
+        behavior: motionOff ? "auto" : behavior,
+      });
+      setActiveIndex(index);
+      activeIndexRef.current = index;
+    },
+    [items, motionOff]
+  );
 
   const scrollByCard = useCallback(
     (direction: 1 | -1) => {
-      const track = trackRef.current;
-      if (!track) return;
-      const card = track.querySelector<HTMLElement>(".feedback-showcase-slide");
-      const amount = card ? card.offsetWidth + 16 : track.clientWidth * 0.85;
-      track.scrollBy({ left: amount * direction, behavior: motionOff ? "auto" : "smooth" });
+      if (!items?.length) return;
+      const next = (activeIndexRef.current + direction + items.length) % items.length;
+      scrollToIndex(next);
       pauseTemporarily();
     },
-    [motionOff, pauseTemporarily]
+    [items, pauseTemporarily, scrollToIndex]
   );
 
-  const updateActiveIndex = useCallback(() => {
+  const updateActiveIndexFromScroll = useCallback(() => {
     const track = trackRef.current;
     if (!track || !items?.length) return;
-    const card = track.querySelector<HTMLElement>(".feedback-showcase-slide");
-    if (!card) return;
-    const stride = card.offsetWidth + 16;
-    const index = Math.round(track.scrollLeft / stride);
-    setActiveIndex(Math.max(0, Math.min(items.length - 1, index)));
+    const slides = Array.from(
+      track.querySelectorAll<HTMLElement>(".feedback-showcase-slide")
+    );
+    if (!slides.length) return;
+
+    const trackCenter = track.getBoundingClientRect().left + track.clientWidth / 2;
+    let closest = 0;
+    let closestDistance = Number.POSITIVE_INFINITY;
+    slides.forEach((slide, index) => {
+      const rect = slide.getBoundingClientRect();
+      const center = rect.left + rect.width / 2;
+      const distance = Math.abs(center - trackCenter);
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closest = index;
+      }
+    });
+    setActiveIndex(closest);
+    activeIndexRef.current = closest;
   }, [items]);
 
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
-    const onScroll = () => updateActiveIndex();
+
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(updateActiveIndexFromScroll);
+    };
+
     track.addEventListener("scroll", onScroll, { passive: true });
-    return () => track.removeEventListener("scroll", onScroll);
-  }, [updateActiveIndex, items]);
+    track.addEventListener("touchstart", pauseTemporarily, { passive: true });
+    track.addEventListener("pointerdown", pauseTemporarily);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      track.removeEventListener("scroll", onScroll);
+      track.removeEventListener("touchstart", pauseTemporarily);
+      track.removeEventListener("pointerdown", pauseTemporarily);
+    };
+  }, [pauseTemporarily, updateActiveIndexFromScroll, items]);
 
   useEffect(() => {
-    const shouldAnimate =
-      autoPlay &&
-      !paused &&
-      !selected &&
-      !motionOff &&
-      (items?.length ?? 0) >= 3;
-
-    if (!shouldAnimate) {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-      return;
+    if (autoTimerRef.current) {
+      clearInterval(autoTimerRef.current);
+      autoTimerRef.current = null;
     }
 
-    const step = () => {
-      const track = trackRef.current;
-      if (!track) return;
-      const maxScroll = track.scrollWidth - track.clientWidth;
-      if (maxScroll <= 4) return;
+    const canAutoAdvance =
+      autoPlayEnabled &&
+      !interactionPaused &&
+      !selected &&
+      !motionOff &&
+      inView &&
+      (items?.length ?? 0) >= 2;
 
-      const next = track.scrollLeft + AUTO_SCROLL_PX_PER_FRAME * scrollDirectionRef.current;
-      if (next >= maxScroll - 0.5) {
-        scrollDirectionRef.current = -1;
-        track.scrollLeft = maxScroll;
-      } else if (next <= 0.5) {
-        scrollDirectionRef.current = 1;
-        track.scrollLeft = 0;
-      } else {
-        track.scrollLeft = next;
-      }
-      rafRef.current = requestAnimationFrame(step);
-    };
+    if (!canAutoAdvance) return;
 
-    rafRef.current = requestAnimationFrame(step);
+    autoTimerRef.current = setInterval(() => {
+      const total = items?.length ?? 0;
+      if (total < 2) return;
+      const next = (activeIndexRef.current + 1) % total;
+      // Loop restart uses an instant snap to avoid rewinding through every card.
+      scrollToIndex(next, next === 0 ? "auto" : "smooth");
+    }, AUTO_ADVANCE_MS);
+
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+      if (autoTimerRef.current) {
+        clearInterval(autoTimerRef.current);
+        autoTimerRef.current = null;
+      }
     };
-  }, [autoPlay, paused, selected, motionOff, items]);
+  }, [
+    autoPlayEnabled,
+    interactionPaused,
+    selected,
+    motionOff,
+    inView,
+    items,
+    scrollToIndex,
+  ]);
 
-  useEffect(() => () => clearResumeTimer(), []);
-
-  const onPointerDown = (_event: ReactPointerEvent) => {
-    pauseTemporarily();
-  };
+  useEffect(() => () => clearResumeTimer(), [clearResumeTimer]);
 
   if (items === null) {
     return (
@@ -446,7 +507,8 @@ export default function FeedbackShowcase({
 
   return (
     <section
-      className={`relative overflow-hidden py-16 sm:py-20 ${className}`}
+      ref={sectionRef}
+      className={`relative overflow-x-clip overflow-y-visible py-16 sm:py-20 ${className}`}
       aria-labelledby={headingId}
     >
       <div
@@ -475,6 +537,19 @@ export default function FeedbackShowcase({
             <div className="flex items-center gap-2 self-start lg:self-auto">
               <button
                 type="button"
+                className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:rounded-full focus:border focus:border-teal/30 focus:bg-frost focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-teal-dark"
+                aria-pressed={!autoPlayEnabled}
+                onClick={() => {
+                  setAutoPlayEnabled((value) => !value);
+                  setInteractionPaused(false);
+                }}
+              >
+                {autoPlayEnabled
+                  ? "Pause automatic feedback scrolling"
+                  : "Resume automatic feedback scrolling"}
+              </button>
+              <button
+                type="button"
                 className="glow-interactive grid h-11 w-11 place-items-center rounded-full border border-teal/20 bg-frost/80 text-teal-dark shadow-soft"
                 aria-label="Previous feedback"
                 onClick={() => scrollByCard(-1)}
@@ -493,50 +568,33 @@ export default function FeedbackShowcase({
                   <path d="m6 3 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
-              {!motionOff && items.length >= 3 && (
-                <button
-                  type="button"
-                  className="glow-interactive inline-flex h-11 items-center gap-2 rounded-full border border-teal/20 bg-frost/80 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-teal-dark shadow-soft"
-                  aria-pressed={autoPlay && !paused}
-                  aria-label={autoPlay ? "Pause automatic scrolling" : "Play automatic scrolling"}
-                  onClick={() => {
-                    setAutoPlay((value) => !value);
-                    setPaused(false);
-                  }}
-                >
-                  {autoPlay ? "Pause" : "Play"}
-                </button>
-              )}
             </div>
           )}
         </div>
 
-        <div
-          className={`mt-10 ${single ? "mx-auto max-w-xl" : ""}`}
-          onMouseEnter={() => setPaused(true)}
-          onMouseLeave={() => {
-            if (!selected) setPaused(false);
-          }}
-          onFocusCapture={() => setPaused(true)}
-          onBlurCapture={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-              if (!selected) setPaused(false);
-            }
-          }}
-        >
+        <div className={`mt-10 ${single ? "mx-auto max-w-xl" : ""}`}>
           <div
             ref={trackRef}
             className={`feedback-showcase-track flex gap-4 ${
               single
                 ? "feedback-showcase-track--single justify-center overflow-visible"
-                : "overflow-x-auto overscroll-x-contain pb-2"
+                : "overflow-x-auto overscroll-x-contain pb-1"
             }`}
-            onPointerDown={onPointerDown}
-            onTouchStart={pauseTemporarily}
             tabIndex={enableCarousel ? 0 : undefined}
             role={enableCarousel ? "region" : undefined}
             aria-roledescription={enableCarousel ? "carousel" : undefined}
             aria-label={enableCarousel ? "Shared feedback" : undefined}
+            onKeyDown={(event) => {
+              if (!enableCarousel) return;
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                scrollByCard(1);
+              }
+              if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                scrollByCard(-1);
+              }
+            }}
           >
             {items.map((item) => (
               <div
@@ -548,8 +606,11 @@ export default function FeedbackShowcase({
             ))}
           </div>
 
-          {enableCarousel && items.length > 1 && (
-            <div className="mt-5 flex justify-center gap-2 sm:hidden" aria-label="Feedback pages">
+          {enableCarousel && (
+            <div
+              className="mt-5 flex justify-center gap-2"
+              aria-label="Feedback pages"
+            >
               {items.map((item, index) => (
                 <button
                   key={item.id}
@@ -560,9 +621,7 @@ export default function FeedbackShowcase({
                     index === activeIndex ? "w-6 bg-teal" : "w-2.5 bg-teal/25"
                   }`}
                   onClick={() => {
-                    const track = trackRef.current;
-                    const card = track?.querySelectorAll<HTMLElement>(".feedback-showcase-slide")[index];
-                    card?.scrollIntoView({ inline: "start", block: "nearest", behavior: motionOff ? "auto" : "smooth" });
+                    scrollToIndex(index);
                     pauseTemporarily();
                   }}
                 />
@@ -596,7 +655,7 @@ export default function FeedbackShowcase({
           titleId={titleId}
           onClose={() => {
             setSelected(null);
-            setPaused(false);
+            setInteractionPaused(false);
           }}
         />
       )}
