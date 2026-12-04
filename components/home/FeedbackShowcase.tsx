@@ -13,14 +13,9 @@ import Link from "next/link";
 import Button from "@/components/ui/Button";
 import SectionHeading from "@/components/ui/SectionHeading";
 import { useMotionDisabled } from "@/components/AccessibilityPanel/AccessibilityContext";
+import type { PublicFeedbackItem } from "@/lib/publicFeedback";
 
-export interface PublicFeedbackItem {
-  id: string;
-  author: string;
-  initials: string;
-  rating: number | null;
-  message: string;
-}
+export type { PublicFeedbackItem };
 
 const PREVIEW_LENGTH = 150;
 const AUTO_SCROLL_PX_PER_FRAME = 0.35;
@@ -97,7 +92,7 @@ function FeedbackCard({
           onOpen(item);
         }
       }}
-      className="feedback-showcase-card glow-card group flex h-full min-h-[17.5rem] cursor-pointer flex-col rounded-soft border border-teal/20 bg-frost/70 p-5 shadow-soft backdrop-blur-xl outline-none transition duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:p-6"
+      className="feedback-showcase-card glow-card group flex h-full min-h-[18.75rem] cursor-pointer flex-col rounded-soft border border-teal/20 bg-frost/70 p-5 shadow-soft backdrop-blur-xl outline-none transition duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:min-h-[19.5rem] sm:p-6"
     >
       <div className="flex items-start justify-between gap-3">
         <QuoteMark />
@@ -105,20 +100,22 @@ function FeedbackCard({
       </div>
 
       <blockquote className="mt-4 flex-1">
-        <p className="text-sm leading-relaxed text-ink-soft sm:text-[0.95rem]">
+        <p className="line-clamp-5 text-sm leading-relaxed text-ink-soft sm:text-[0.95rem]">
           “{preview}”
         </p>
       </blockquote>
 
       <div className="mt-5 flex items-center gap-3 border-t border-teal/10 pt-4">
         <span
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-teal/20 bg-sage/70 font-heading text-sm font-semibold text-teal-dark"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-teal/20 bg-sage/70 font-heading text-xs font-semibold tracking-wide text-teal-dark"
           aria-hidden="true"
         >
           {item.initials}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-ink">{item.author}</p>
+          <p className="truncate text-sm font-semibold text-ink" title={item.author}>
+            {item.author}
+          </p>
           <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-teal-dark transition group-hover:gap-1.5">
             {isTruncated ? "Read full feedback" : "View feedback"}
             <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -197,13 +194,13 @@ function FeedbackDetail({
         <div className="flex items-start justify-between gap-4 border-b border-teal/10 px-5 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <span
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-teal/20 bg-sage/80 font-heading text-sm font-semibold text-teal-dark"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-teal/20 bg-sage/80 font-heading text-xs font-semibold tracking-wide text-teal-dark"
               aria-hidden="true"
             >
               {item.initials}
             </span>
             <div className="min-w-0">
-              <h3 id={titleId} className="truncate font-heading text-xl font-semibold text-ink">
+              <h3 id={titleId} className="break-words font-heading text-xl font-semibold text-ink">
                 {item.author}
               </h3>
               {item.rating != null && (
@@ -257,6 +254,8 @@ function SkeletonCard() {
 }
 
 interface FeedbackShowcaseProps {
+  /** Server-fetched items so the section works on direct visits and refresh. */
+  initialItems?: PublicFeedbackItem[];
   /** When false, hides the Share Your Experience CTA (use on /feedback). */
   showShareCta?: boolean;
   /** Extra classes for the outer section. */
@@ -266,6 +265,7 @@ interface FeedbackShowcaseProps {
 }
 
 export default function FeedbackShowcase({
+  initialItems,
   showShareCta = true,
   className = "",
   headingId = "shared-experiences-heading",
@@ -276,15 +276,22 @@ export default function FeedbackShowcase({
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rafRef = useRef<number | null>(null);
   const scrollDirectionRef = useRef<1 | -1>(1);
-  const [items, setItems] = useState<PublicFeedbackItem[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [active, setActive] = useState<PublicFeedbackItem | null>(null);
+  const hasServerItems = Array.isArray(initialItems);
+  const [items, setItems] = useState<PublicFeedbackItem[] | null>(
+    hasServerItems ? initialItems : null
+  );
+  const [selected, setSelected] = useState<PublicFeedbackItem | null>(null);
   const [autoPlay, setAutoPlay] = useState(true);
   const [paused, setPaused] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
-    let active = true;
+    if (hasServerItems) {
+      setItems(initialItems ?? []);
+      return;
+    }
+
+    let alive = true;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
 
@@ -298,23 +305,21 @@ export default function FeedbackShowcase({
         return (await response.json()) as { items?: PublicFeedbackItem[] };
       })
       .then((payload) => {
-        if (!active) return;
+        if (!alive) return;
         setItems(payload.items ?? []);
-        setFailed(false);
       })
       .catch(() => {
-        if (!active) return;
+        if (!alive) return;
         setItems([]);
-        setFailed(true);
       })
       .finally(() => clearTimeout(timeout));
 
     return () => {
-      active = false;
+      alive = false;
       clearTimeout(timeout);
       controller.abort();
     };
-  }, []);
+  }, [hasServerItems, initialItems]);
 
   const clearResumeTimer = () => {
     if (resumeTimerRef.current) {
@@ -365,7 +370,7 @@ export default function FeedbackShowcase({
     const shouldAnimate =
       autoPlay &&
       !paused &&
-      !active &&
+      !selected &&
       !motionOff &&
       (items?.length ?? 0) >= 3;
 
@@ -399,7 +404,7 @@ export default function FeedbackShowcase({
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     };
-  }, [autoPlay, paused, active, motionOff, items]);
+  }, [autoPlay, paused, selected, motionOff, items]);
 
   useEffect(() => () => clearResumeTimer(), []);
 
@@ -432,7 +437,7 @@ export default function FeedbackShowcase({
     );
   }
 
-  if (failed || items.length === 0) {
+  if (items.length === 0) {
     return null;
   }
 
@@ -510,12 +515,12 @@ export default function FeedbackShowcase({
           className={`mt-10 ${single ? "mx-auto max-w-xl" : ""}`}
           onMouseEnter={() => setPaused(true)}
           onMouseLeave={() => {
-            if (!active) setPaused(false);
+            if (!selected) setPaused(false);
           }}
           onFocusCapture={() => setPaused(true)}
           onBlurCapture={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-              if (!active) setPaused(false);
+              if (!selected) setPaused(false);
             }
           }}
         >
@@ -538,7 +543,7 @@ export default function FeedbackShowcase({
                 key={item.id}
                 className={`feedback-showcase-slide ${single ? "feedback-showcase-slide--single shrink-0" : "shrink-0"}`}
               >
-                <FeedbackCard item={item} onOpen={setActive} />
+                <FeedbackCard item={item} onOpen={setSelected} />
               </div>
             ))}
           </div>
@@ -585,12 +590,12 @@ export default function FeedbackShowcase({
         )}
       </div>
 
-      {active && (
+      {selected && (
         <FeedbackDetail
-          item={active}
+          item={selected}
           titleId={titleId}
           onClose={() => {
-            setActive(null);
+            setSelected(null);
             setPaused(false);
           }}
         />

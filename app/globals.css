@@ -335,6 +335,11 @@ input[type="checkbox"]:focus-visible {
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
+  max-width: 100%;
+}
+
+.feedback-showcase-card {
+  height: 100%;
 }
 
 .feedback-showcase-track::-webkit-scrollbar {

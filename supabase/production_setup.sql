@@ -91,8 +91,10 @@ alter table public.feedback enable row level security;
 create or replace view public.public_feedback as
 select
   id,
-  upper(left(trim(name), 1)) || '.' as author,
-  relationship,
+  case
+    when name is null or length(trim(name)) = 0 then 'Anonymous'
+    else trim(name)
+  end as author,
   rating,
   message,
   created_at

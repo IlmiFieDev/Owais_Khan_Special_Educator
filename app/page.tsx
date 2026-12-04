@@ -9,8 +9,11 @@ import Reveal from "@/components/ui/Reveal";
 import SectionHeading from "@/components/ui/SectionHeading";
 import { LineIcon } from "@/components/ui/Icons";
 import { SITE_CONTENT } from "@/lib/content";
+import { getPublicFeedback } from "@/lib/publicFeedback";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const { items: publicFeedback } = await getPublicFeedback(24);
+
   return (
     <>
       <HomeHero />
@@ -104,7 +107,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <FeedbackShowcase />
+      <FeedbackShowcase initialItems={publicFeedback} />
 
       <section className="relative overflow-hidden pb-16 pt-16 sm:pb-20 sm:pt-18" aria-labelledby="final-cta-heading">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-sage via-ivory to-sky" aria-hidden="true" />

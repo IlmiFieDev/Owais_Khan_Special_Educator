@@ -39,93 +39,83 @@ console.log(
   )
 );
 
-if (!url || !anon) {
-  console.log(JSON.stringify({ error: "Missing URL or anon key" }));
+if (!url) {
+  console.log(JSON.stringify({ error: "Missing NEXT_PUBLIC_SUPABASE_URL" }));
   process.exit(1);
 }
 
-const anonClient = createClient(url, anon, {
+if (!service) {
+  console.log(
+    JSON.stringify({
+      feedback_table_service: {
+        skipped: true,
+        reason: "SUPABASE_SERVICE_ROLE_KEY is empty in .env.local",
+      },
+    }, null, 2)
+  );
+  process.exit(0);
+}
+
+const admin = createClient(url, service, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-const checks = {};
-
-{
-  const { data, error, count } = await anonClient
-    .from("public_feedback")
-    .select("*", { count: "exact" });
-  checks.public_feedback_anon = {
-    ok: !error,
-    count: count ?? data?.length ?? null,
-    error: error?.message || null,
-    sampleKeys: data?.[0] ? Object.keys(data[0]) : [],
-  };
-}
-
-{
-  const { data, error, count } = await anonClient
-    .from("feedback")
-    .select("id,status,publication_consent,consent_to_display", { count: "exact" })
-    .limit(5);
-  checks.feedback_table_anon = {
-    ok: !error,
-    count: count ?? null,
-    rows: data?.length ?? 0,
-    error: error?.message || null,
-  };
-}
-
-if (service) {
-  const admin = createClient(url, service, {
-    auth: { persistSession: false, autoRefreshToken: false },
+const { data: rows, error, count } = await admin
+  .from("feedback")
+  .select("id,name,status,publication_consent,consent_to_display,moderation_status", {
+    count: "exact",
   });
 
-  const { data: all, error: allErr, count: allCount } = await admin
-    .from("feedback")
-    .select("id,status,publication_consent,consent_to_display,moderation_status", {
-      count: "exact",
-    });
-
-  const rows = all || [];
-  const eligible = rows.filter(
-    (r) =>
-      r.status === "approved" &&
-      r.publication_consent === true &&
-      r.consent_to_display === true
-  );
-
-  const byStatus = rows.reduce((acc, r) => {
-    const key = String(r.status ?? "null");
-    acc[key] = (acc[key] || 0) + 1;
-    return acc;
-  }, {});
-
-  const consented = rows.filter(
-    (r) => r.publication_consent === true || r.consent_to_display === true
-  ).length;
-
-  checks.feedback_table_service = {
-    ok: !allErr,
-    total: allCount ?? rows.length,
-    error: allErr?.message || null,
-    byStatus,
-    consentedTrue: consented,
-    eligiblePublic: eligible.length,
-  };
-
-  const { data: viewData, error: viewErr, count: viewCount } = await admin
-    .from("public_feedback")
-    .select("*", { count: "exact" });
-  checks.public_feedback_service = {
-    ok: !viewErr,
-    count: viewCount ?? viewData?.length ?? null,
-    error: viewErr?.message || null,
-  };
-} else {
-  checks.feedback_table_service = {
-    skipped: true,
-    reason: "SUPABASE_SERVICE_ROLE_KEY is empty in .env.local",
-  };
+if (error) {
+  console.log(JSON.stringify({ error: error.message }, null, 2));
+  process.exit(1);
 }
 
-console.log(JSON.stringify(checks, null, 2));
+const all = rows || [];
+const eligible = all.filter(
+  (r) =>
+    r.status === "approved" &&
+    r.publication_consent === true &&
+    r.consent_to_display === true
+);
+const excluded = all
+  .filter(
+    (r) =>
+      !(
+        r.status === "approved" &&
+        r.publication_consent === true &&
+        r.consent_to_display === true
+      )
+  )
+  .map((r) => ({
+    id: r.id,
+    name: r.name,
+    status: r.status,
+    publication_consent: r.publication_consent,
+    consent_to_display: r.consent_to_display,
+    moderation_status: r.moderation_status,
+    reasons: [
+      r.status !== "approved" ? `status=${r.status}` : null,
+      r.publication_consent !== true ? "publication_consent=false" : null,
+      r.consent_to_display !== true ? "consent_to_display=false" : null,
+    ].filter(Boolean),
+  }));
+
+const { count: viewCount, error: viewError } = await admin
+  .from("public_feedback")
+  .select("*", { count: "exact", head: true });
+
+console.log(
+  JSON.stringify(
+    {
+      feedback_total: count ?? all.length,
+      public_feedback_view_count: viewError ? null : viewCount,
+      public_feedback_view_error: viewError?.message || null,
+      eligible_for_showcase: eligible.length,
+      excluded_count: excluded.length,
+      excluded,
+    },
+    null,
+    2
+  )
+);

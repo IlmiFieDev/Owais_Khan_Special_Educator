@@ -4,6 +4,7 @@ import GlowCard from "@/components/ui/GlowCard";
 import FeedbackForm from "@/components/forms/FeedbackForm";
 import FeedbackShowcase from "@/components/home/FeedbackShowcase";
 import { SITE_CONTENT } from "@/lib/content";
+import { getPublicFeedback } from "@/lib/publicFeedback";
 
 export const metadata: Metadata = {
   title: "Feedback",
@@ -12,8 +13,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/feedback" },
 };
 
-export default function FeedbackPage() {
+export default async function FeedbackPage() {
   const c = SITE_CONTENT.feedback;
+  const { items: publicFeedback } = await getPublicFeedback(24);
 
   return (
     <>
@@ -44,9 +46,10 @@ export default function FeedbackPage() {
       </section>
 
       <FeedbackShowcase
+        initialItems={publicFeedback}
         showShareCta={false}
         headingId="feedback-page-shared-experiences"
-        className="border-t border-teal/10"
+        className="border-t border-teal/10 pt-4 sm:pt-6"
       />
     </>
   );
