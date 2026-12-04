@@ -2,23 +2,15 @@ import Image from "next/image";
 import Link from "next/link";
 import HomeHero from "@/components/home/HomeHero";
 import IndependentPracticeSection from "@/components/home/IndependentPracticeSection";
-import Testimonials from "@/components/home/Testimonials";
+import FeedbackShowcase from "@/components/home/FeedbackShowcase";
 import Button from "@/components/ui/Button";
 import GlowCard from "@/components/ui/GlowCard";
 import Reveal from "@/components/ui/Reveal";
 import SectionHeading from "@/components/ui/SectionHeading";
 import { LineIcon } from "@/components/ui/Icons";
 import { SITE_CONTENT } from "@/lib/content";
-export default function HomePage() {
-  // Public pages deliberately make no backend request. Feedback remains
-  // available on its dedicated page and to authenticated administrators.
-  const testimonials: Array<{
-    id: string;
-    name: string;
-    relationship: string;
-    message: string;
-  }> = [];
 
+export default function HomePage() {
   return (
     <>
       <HomeHero />
@@ -112,38 +104,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {testimonials.length > 0 && (
-        <section className="bg-ink py-16 text-frost sm:py-20" aria-labelledby="testimonials-heading">
-          <div className="mx-auto w-[min(1120px,calc(100%-2rem))]">
-            <div className="max-w-3xl">
-              <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-peach">
-                Testimonials
-              </p>
-              <h2
-                id="testimonials-heading"
-                className="font-heading text-[clamp(1.85rem,3.4vw,2.85rem)] font-semibold text-frost"
-              >
-                Words from families and collaborators
-              </h2>
-            </div>
-            <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {testimonials.map((item) => (
-                <blockquote
-                  key={item.id}
-                  className="rounded-soft border border-white/10 bg-white/5 p-5 backdrop-blur"
-                >
-                  <p className="text-sm leading-relaxed text-sage/90">“{item.message}”</p>
-                  <footer className="mt-4 text-xs font-semibold text-peach">
-                    {item.name} · {item.relationship}
-                  </footer>
-                </blockquote>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      <Testimonials />
+      <FeedbackShowcase />
 
       <section className="relative overflow-hidden pb-16 pt-16 sm:pb-20 sm:pt-18" aria-labelledby="final-cta-heading">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-sage via-ivory to-sky" aria-hidden="true" />

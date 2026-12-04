@@ -3,9 +3,21 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
+/**
+ * Public feedback showcase endpoint.
+ * Only returns feedback that is approved AND has publication consent.
+ * Names are anonymised to a single initial. No contact fields are selected.
+ * Service-role access stays server-side only.
+ */
 export async function GET() {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return NextResponse.json({ items: [] }, { headers: { "Cache-Control": "public, max-age=60" } });
+    console.warn(
+      "[api/testimonials] Supabase is not configured (missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY)."
+    );
+    return NextResponse.json(
+      { items: [], configured: false },
+      { headers: { "Cache-Control": "public, max-age=60" } }
+    );
   }
 
   try {
@@ -14,31 +26,47 @@ export async function GET() {
     const timeout = setTimeout(() => controller.abort(), 1800);
     const { data, error } = await admin
       .from("feedback")
-      .select("id, name, relationship, rating, message")
+      .select("id, name, rating, message")
       .eq("status", "approved")
       .eq("publication_consent", true)
       .eq("consent_to_display", true)
-      .not("rating", "is", null)
       .order("created_at", { ascending: false })
-      .limit(6)
+      .limit(24)
       .abortSignal(controller.signal);
     clearTimeout(timeout);
 
-    if (error) return NextResponse.json({ items: [] }, { status: 200 });
+    if (error) {
+      console.error("[api/testimonials] feedback query failed:", error.message);
+      return NextResponse.json({ items: [], configured: true }, { status: 200 });
+    }
 
-    const items = (data ?? []).map((item) => ({
-      id: item.id,
-      author: item.name?.trim() ? `${item.name.trim().charAt(0).toUpperCase()}.` : "Anonymous",
-      relationship: item.relationship,
-      rating: item.rating,
-      message: item.message,
-    }));
+    const items = (data ?? [])
+      .map((item) => {
+        const trimmed = item.name?.trim() ?? "";
+        const initial = trimmed ? trimmed.charAt(0).toUpperCase() : null;
+        return {
+          id: item.id,
+          author: initial ? `${initial}.` : "Anonymous",
+          initials: initial ?? "A",
+          rating:
+            typeof item.rating === "number" && item.rating >= 1 && item.rating <= 5
+              ? item.rating
+              : null,
+          message: typeof item.message === "string" ? item.message : "",
+        };
+      })
+      .filter((item) => item.message.length > 0);
 
     return NextResponse.json(
-      { items },
-      { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } }
+      { items, configured: true },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+        },
+      }
     );
-  } catch {
-    return NextResponse.json({ items: [] }, { status: 200 });
+  } catch (error) {
+    console.error("[api/testimonials] unexpected error:", error);
+    return NextResponse.json({ items: [], configured: true }, { status: 200 });
   }
 }
