@@ -19,7 +19,7 @@ function initialsFromName(name: string): string {
  * Approved + dual-consent public feedback only.
  * Uses the service-role client on the server — never import into client components.
  */
-export async function getPublicFeedback(limit = 24): Promise<{
+export async function getPublicFeedback(): Promise<{
   items: PublicFeedbackItem[];
   configured: boolean;
 }> {
@@ -29,25 +29,39 @@ export async function getPublicFeedback(limit = 24): Promise<{
 
   try {
     const admin = createSupabaseAdmin();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2500);
-    const { data, error } = await admin
-      .from("feedback")
-      .select("id, name, rating, message")
-      .eq("status", "approved")
-      .eq("publication_consent", true)
-      .eq("consent_to_display", true)
-      .order("created_at", { ascending: false })
-      .limit(limit)
-      .abortSignal(controller.signal);
-    clearTimeout(timeout);
+    const pageSize = 100;
+    const rows: Array<{
+      id: string;
+      name: string | null;
+      rating: number | null;
+      message: string | null;
+    }> = [];
 
-    if (error) {
-      console.error("[publicFeedback] query failed:", error.message);
-      return { items: [], configured: true };
+    for (let from = 0; ; from += pageSize) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const { data, error } = await admin
+        .from("feedback")
+        .select("id, name, rating, message")
+        .eq("status", "approved")
+        .eq("publication_consent", true)
+        .eq("consent_to_display", true)
+        .order("created_at", { ascending: false })
+        .range(from, from + pageSize - 1)
+        .abortSignal(controller.signal);
+      clearTimeout(timeout);
+
+      if (error) {
+        console.error("[publicFeedback] query failed:", error.message);
+        return { items: [], configured: true };
+      }
+
+      const batch = data ?? [];
+      rows.push(...batch);
+      if (batch.length < pageSize) break;
     }
 
-    const items = (data ?? [])
+    const items = rows
       .map((item) => {
         const trimmed = (item.name ?? "").trim().replace(/\s+/g, " ");
         return {

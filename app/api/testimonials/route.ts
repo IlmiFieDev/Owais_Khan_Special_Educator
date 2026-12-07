@@ -2,14 +2,17 @@ import { NextResponse } from "next/server";
 import { getPublicFeedback } from "@/lib/publicFeedback";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 /**
  * Public feedback showcase endpoint.
  * Only returns feedback that is approved AND has publication consent.
  * Service-role access stays server-side only.
+ * Responses are not cached so newly approved feedback appears on the next visit.
  */
 export async function GET() {
-  const { items, configured } = await getPublicFeedback(24);
+  const { items, configured } = await getPublicFeedback();
 
   if (!configured) {
     console.warn(
@@ -21,9 +24,7 @@ export async function GET() {
     { items, configured },
     {
       headers: {
-        "Cache-Control": configured
-          ? "public, s-maxage=300, stale-while-revalidate=86400"
-          : "public, max-age=60",
+        "Cache-Control": "no-store, max-age=0",
       },
     }
   );

@@ -12,7 +12,7 @@ import { SITE_CONTENT } from "@/lib/content";
 import { getPublicFeedback } from "@/lib/publicFeedback";
 
 export default async function HomePage() {
-  const { items: publicFeedback } = await getPublicFeedback(24);
+  const { items: publicFeedback } = await getPublicFeedback();
 
   return (
     <>

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 export default async function FeedbackPage() {
   const c = SITE_CONTENT.feedback;
-  const { items: publicFeedback } = await getPublicFeedback(24);
+  const { items: publicFeedback } = await getPublicFeedback();
 
   return (
     <>

@@ -287,31 +287,24 @@ export default function FeedbackShowcase({
   }, [activeIndex]);
 
   useEffect(() => {
-    if (hasServerItems) {
-      setItems(initialItems ?? []);
-      return;
-    }
-
     let alive = true;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
 
     fetch("/api/testimonials", { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
-        if (!response.ok) return { items: [] as PublicFeedbackItem[] };
+        if (!response.ok) return null;
         const contentType = response.headers.get("content-type") || "";
-        if (!contentType.includes("application/json")) {
-          return { items: [] as PublicFeedbackItem[] };
-        }
+        if (!contentType.includes("application/json")) return null;
         return (await response.json()) as { items?: PublicFeedbackItem[] };
       })
       .then((payload) => {
-        if (!alive) return;
+        if (!alive || !payload) return;
         setItems(payload.items ?? []);
       })
       .catch(() => {
         if (!alive) return;
-        setItems([]);
+        setItems((current) => current ?? []);
       })
       .finally(() => clearTimeout(timeout));
 
@@ -320,7 +313,7 @@ export default function FeedbackShowcase({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [hasServerItems, initialItems]);
+  }, []);
 
   useEffect(() => {
     const section = sectionRef.current;
